@@ -1,69 +1,199 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+import type { Brief, Store, StyleId } from "../lib/types";
+import { STYLE_LABELS } from "../lib/types";
+import { parseBrief } from "../lib/agents";
+import WorkflowPanel from "../components/WorkflowPanel";
+import Storefront from "../components/Storefront";
+
+type Phase = "brief" | "workflow" | "store";
+
+const EJEMPLOS = [
+  "Café de especialidad de Veracruz, 6 productos, envío a todo México",
+  "Ropa básica para hombre y mujer, 8 productos",
+  "Skincare natural, 5 productos, envío a todo México",
+  "Papelería bonita para estudiantes, 6 productos",
+];
+
+const ESTILOS: Array<{ id: StyleId; descripcion: string; muestra: string[] }> = [
+  { id: "moderno", descripcion: "Limpio y directo, acento índigo", muestra: ["#0F172A", "#4F46E5", "#F59E0B"] },
+  { id: "rustico", descripcion: "Cálido, tonos tierra, serif", muestra: ["#3B2F2F", "#92400E", "#FAF3E7"] },
+  { id: "minimalista", descripcion: "Blanco y negro, sin ruido", muestra: ["#111111", "#6B7280", "#FFFFFF"] },
+];
+
+const AGENTES_RESUMEN = [
+  { icono: "📋", nombre: "Brief", texto: "Tu pedido, en un brief claro" },
+  { icono: "📦", nombre: "Catálogo", texto: "Productos, precios y stock" },
+  { icono: "🎨", nombre: "Diseño", texto: "Nombre, paleta y tipografía" },
+  { icono: "🏗️", nombre: "Constructor", texto: "Arma toda la tienda" },
+  { icono: "✅", nombre: "Revisión", texto: "Verifica y corrige" },
+];
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+  const [phase, setPhase] = useState<Phase>("brief");
+  const [texto, setTexto] = useState("");
+  const [estilo, setEstilo] = useState<StyleId>("moderno");
+  const [error, setError] = useState("");
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [store, setStore] = useState<Store | null>(null);
+
+  function crearTienda(e: React.FormEvent) {
+    e.preventDefault();
+    if (texto.trim().length < 10) {
+      setError("Cuéntame un poco más: ¿qué quieres vender? Por ejemplo: «café de especialidad de Veracruz, 6 productos».");
+      return;
+    }
+    setError("");
+    setBrief(parseBrief(texto));
+    setPhase("workflow");
+    window.scrollTo({ top: 0 });
+  }
+
+  function reset() {
+    try {
+      window.localStorage.removeItem("tienda-en-minutos:carrito:v1");
+    } catch {
+      // Sin almacenamiento: no hay nada que limpiar.
+    }
+    setStore(null);
+    setBrief(null);
+    setTexto("");
+    setPhase("brief");
+    window.scrollTo({ top: 0 });
+  }
+
+  if (phase === "workflow" && brief) {
+    return (
+      <div className="min-h-screen bg-slate-100 py-10 px-4">
+        <WorkflowPanel
+          brief={brief}
+          estilo={estilo}
+          onDone={(s) => {
+            setStore(s);
+            setPhase("store");
+            window.scrollTo({ top: 0 });
+          }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+      </div>
+    );
+  }
+
+  if (phase === "store" && store) {
+    return <Storefront store={store} onReset={reset} />;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100 text-slate-900">
+      <header className="border-b bg-white">
+        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-3">
+          <span className="text-2xl" aria-hidden>🛍️</span>
+          <div>
+            <p className="font-bold text-lg leading-none">Tienda en minutos</p>
+            <p className="text-xs text-slate-500">Del pedido a tu tienda completa, con agentes</p>
+          </div>
+          <span className="ml-auto text-xs font-bold px-3 py-1 rounded-full bg-violet-100 text-violet-800">
+            Deskathon 2026 · Guadalajara
+          </span>
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-4 py-10">
+        <section className="text-center">
+          <h1 className="text-3xl sm:text-5xl font-bold leading-tight">
+            Pide tu tienda en lenguaje normal.
+            <span className="block text-violet-700">Los agentes hacen el resto.</span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-3 text-lg text-slate-600 max-w-2xl mx-auto">
+            Describe qué quieres vender y en minutos tienes una tienda real: catálogo,
+            carrito, checkout y confirmación de pedido. Sin escribir código y sin chats.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+        </section>
+
+        <form onSubmit={crearTienda} className="bg-white rounded-3xl shadow-xl p-6 sm:p-8 mt-8">
+          <label htmlFor="pedido" className="block font-bold text-lg">
+            ¿Qué quieres vender?
+          </label>
+          <textarea
+            id="pedido"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            rows={3}
+            placeholder="Ejemplo: café de especialidad de Veracruz, 6 productos, envío a todo México"
+            className="mt-2 w-full px-4 py-3 rounded-2xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-violet-600 text-base"
+          />
+          <div className="flex flex-wrap gap-2 mt-3">
+            {EJEMPLOS.map((ej) => (
+              <button
+                key={ej}
+                type="button"
+                onClick={() => setTexto(ej)}
+                className="text-xs px-3 py-1.5 rounded-full bg-slate-100 hover:bg-violet-100 text-slate-700 hover:text-violet-800 font-semibold"
+              >
+                {ej}
+              </button>
+            ))}
+          </div>
+
+          <p className="font-bold text-lg mt-8 mb-3">Elige un estilo</p>
+          <div className="grid sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Estilo de la tienda">
+            {ESTILOS.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                role="radio"
+                aria-checked={estilo === e.id}
+                onClick={() => setEstilo(e.id)}
+                className={`rounded-2xl border-2 p-4 text-left transition-colors ${
+                  estilo === e.id ? "border-violet-600 bg-violet-50" : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <span className="flex gap-1.5 mb-2" aria-hidden>
+                  {e.muestra.map((c) => (
+                    <span key={c} className="inline-block w-6 h-6 rounded-full border border-slate-300" style={{ backgroundColor: c }} />
+                  ))}
+                </span>
+                <span className="font-bold block">{STYLE_LABELS[e.id]}</span>
+                <span className="text-sm text-slate-600">{e.descripcion}</span>
+              </button>
+            ))}
+          </div>
+
+          {error && (
+            <p className="mt-4 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3">{error}</p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full mt-8 px-6 py-4 rounded-2xl bg-violet-700 hover:bg-violet-800 text-white text-lg font-bold"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+            Crear mi tienda →
+          </button>
+          <p className="text-center text-xs text-slate-500 mt-3">
+            Demo del Deskathon 2026 · Sin backend, sin cuentas, sin pagos reales
+          </p>
+        </form>
+
+        <section className="mt-10">
+          <h2 className="font-bold text-lg text-center">Así trabajan los 5 agentes</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4">
+            {AGENTES_RESUMEN.map((a) => (
+              <div key={a.nombre} className="bg-white rounded-2xl p-4 text-center border border-slate-200">
+                <p className="text-2xl" aria-hidden>{a.icono}</p>
+                <p className="font-bold text-sm mt-1">{a.nombre}</p>
+                <p className="text-xs text-slate-600 mt-1">{a.texto}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-center text-sm text-slate-500 mt-4">
+            Tú pides algo y recibes el resultado terminado: una tienda que se puede usar de verdad.
+          </p>
+        </section>
       </main>
+
+      <footer className="py-6 text-center text-xs text-slate-500">
+        Tienda en minutos · Deskathon 2026 · Equipo: Adrián Rosas + Muse · Precios en MXN
+      </footer>
     </div>
   );
 }
