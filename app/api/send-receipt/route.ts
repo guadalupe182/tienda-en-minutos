@@ -34,7 +34,9 @@ export async function POST(request: Request) {
   }
 
   const tienda = body.tienda || "Tienda en minutos";
-  const from = process.env.RESEND_FROM || "Tienda en minutos <onboarding@resend.dev>";
+  // Remitente con dominio verificado (gdevsoftware.com): así el comprobante
+  // llega a cualquier correo del checkout, no solo al de la cuenta.
+  const from = process.env.RESEND_FROM || "Tienda en minutos <contacto@gdevsoftware.com>";
   const resend = new Resend(apiKey);
 
   // Formato del comprobante tomado del POS-lite (EmailService.sendSaleReceipt):
