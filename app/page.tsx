@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Brief, Store, StyleId } from "../lib/types";
 import { STYLE_LABELS } from "../lib/types";
 import { parseBrief } from "../lib/agents";
@@ -8,6 +8,10 @@ import WorkflowPanel from "../components/WorkflowPanel";
 import Storefront from "../components/Storefront";
 
 type Phase = "brief" | "workflow" | "store";
+
+// La tienda se guarda en localStorage: al volver de Stripe (que recarga
+// la página) la tienda sigue ahí y se puede mostrar la confirmación.
+const STORE_KEY = "tienda-en-minutos:tienda:v1";
 
 const EJEMPLOS = [
   "Café de especialidad de Veracruz, 6 productos, envío a todo México",
@@ -38,6 +42,19 @@ export default function Home() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [store, setStore] = useState<Store | null>(null);
 
+  // Restaurar la tienda guardada (p. ej. al volver de pagar con Stripe).
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORE_KEY);
+      if (raw) {
+        setStore(JSON.parse(raw) as Store);
+        setPhase("store");
+      }
+    } catch {
+      // Tienda guardada corrupta: se empieza de cero.
+    }
+  }, []);
+
   function crearTienda(e: React.FormEvent) {
     e.preventDefault();
     if (texto.trim().length < 10) {
@@ -53,6 +70,8 @@ export default function Home() {
   function reset() {
     try {
       window.localStorage.removeItem("tienda-en-minutos:carrito:v1");
+      window.localStorage.removeItem(STORE_KEY);
+      window.localStorage.removeItem("tienda-en-minutos:pedido-pendiente:v1");
     } catch {
       // Sin almacenamiento: no hay nada que limpiar.
     }
@@ -70,6 +89,11 @@ export default function Home() {
           brief={brief}
           estilo={estilo}
           onDone={(s) => {
+            try {
+              window.localStorage.setItem(STORE_KEY, JSON.stringify(s));
+            } catch {
+              // Sin almacenamiento: la tienda solo vive en memoria.
+            }
             setStore(s);
             setPhase("store");
             window.scrollTo({ top: 0 });
@@ -170,7 +194,7 @@ export default function Home() {
             Crear mi tienda →
           </button>
           <p className="text-center text-xs text-slate-500 mt-3">
-            Demo del Deskathon 2026 · Sin backend, sin cuentas, sin pagos reales
+            Demo del Deskathon 2026 · Pagos de prueba con Stripe, sin cargos reales
           </p>
         </form>
 

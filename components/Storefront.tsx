@@ -7,6 +7,7 @@ import { mxn } from "../lib/agents";
 type View = "inicio" | "catalogo" | "producto" | "carrito" | "checkout" | "confirmacion";
 
 const CART_KEY = "tienda-en-minutos:carrito:v1";
+const PENDING_KEY = "tienda-en-minutos:pedido-pendiente:v1";
 const ENVIO_GRATIS_DESDE = 499;
 const COSTO_ENVIO = 79;
 
@@ -21,6 +22,94 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
   const [receipt, setReceipt] = useState<"idle" | "sending" | "sent" | "error" | "disabled">("idle");
   const receiptFor = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [stripeConfigured, setStripeConfigured] = useState(false);
+  const [paidWithStripe, setPaidWithStripe] = useState(false);
+  const [payNotice, setPayNotice] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
+  // Stripe: saber si el pago real está configurado y atender el regreso
+  // desde la página de pago (pago=exito con session_id, o pago=cancelado).
+  useEffect(() => {
+    fetch("/api/checkout")
+      .then((r) => r.json())
+      .then((d: { configured?: boolean }) => setStripeConfigured(d.configured === true))
+      .catch(() => setStripeConfigured(false));
+    const params = new URLSearchParams(window.location.search);
+    const pago = params.get("pago");
+    if (pago === "cancelado") {
+      setPayNotice("Pago cancelado: tu carrito sigue intacto, puedes intentarlo de nuevo.");
+      window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
+    if (pago !== "exito") return;
+    const sessionId = params.get("session_id");
+    if (!sessionId) return;
+    setVerifying(true);
+    fetch(`/api/checkout/verify?session_id=${encodeURIComponent(sessionId)}`)
+      .then((r) => r.json())
+      .then((d: { paid?: boolean; configured?: boolean }) => {
+        if (d.configured === false) {
+          setPayNotice("El pago se hizo, pero no se pudo verificar (Stripe no configurado).");
+          return;
+        }
+        if (!d.paid) {
+          setPayNotice("El pago no se completó. Tu carrito sigue intacto.");
+          return;
+        }
+        try {
+          const raw = window.localStorage.getItem(PENDING_KEY);
+          if (!raw) return;
+          const pending = JSON.parse(raw) as Order;
+          window.localStorage.removeItem(PENDING_KEY);
+          setPaidWithStripe(true);
+          setOrder(pending);
+          setCart([]);
+          setView("confirmacion");
+        } catch {
+          setPayNotice("El pago se completó, pero no se pudo recuperar tu pedido. Revisa tu correo: el comprobante viene en camino.");
+        }
+      })
+      .catch(() => setPayNotice("No se pudo verificar el pago. Revisa tu correo: si llegó el comprobante, el pedido quedó."))
+      .finally(() => {
+        setVerifying(false);
+        window.history.replaceState(null, "", window.location.pathname);
+      });
+  }, []);
+
+  async function payWithStripe(o: Order) {
+    try {
+      window.localStorage.setItem(PENDING_KEY, JSON.stringify(o));
+    } catch {
+      setPayNotice("No se pudo guardar tu pedido para volver del pago. Inténtalo de nuevo.");
+      return;
+    }
+    setPayNotice(null);
+    let data: { url?: string; configured?: boolean; error?: string };
+    try {
+      const r = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...o, tienda: diseno.nombreTienda }),
+      });
+      data = await r.json();
+    } catch {
+      setPayNotice("No se pudo conectar con Stripe. Inténtalo de nuevo.");
+      return;
+    }
+    if (data.url) {
+      window.location.href = data.url;
+      return;
+    }
+    if (data.configured === false) {
+      // Stripe no configurado: caer al pago simulado sin perder el pedido.
+      setOrder(o);
+      setCart([]);
+      setView("confirmacion");
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    setPayNotice(data.error ?? "No se pudo crear el pago con Stripe. Inténtalo de nuevo.");
+  }
 
   // Carrito persistente en localStorage
   useEffect(() => {
@@ -129,13 +218,18 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-8">
+        {(verifying || payNotice) && (
+          <div className="rounded-2xl p-4 mb-6 font-semibold" style={{ backgroundColor: paleta.superficie }}>
+            {verifying ? "Verificando tu pago con Stripe…" : payNotice}
+          </div>
+        )}
         {view === "inicio" && (
           <section>
             <div className="rounded-3xl p-8 sm:p-12 text-white" style={{ backgroundColor: paleta.marca }}>
               <p className="text-sm font-semibold uppercase tracking-widest opacity-80">Tienda creada con agentes</p>
               <h1 className="text-3xl sm:text-5xl font-bold mt-2 leading-tight">{diseno.textoPrincipal}</h1>
               <p className="mt-3 text-lg opacity-90">
-                {brief.envios} · Pago simulado · {productos.length} productos listos para vender
+                {brief.envios} · {stripeConfigured ? "Pago con Stripe (modo prueba)" : "Pago simulado"} · {productos.length} productos listos para vender
               </p>
               <button
                 onClick={() => go("catalogo")}
@@ -162,7 +256,11 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
               <div className="rounded-2xl p-5" style={{ backgroundColor: paleta.superficie }}>
                 <p className="text-2xl">🔒</p>
                 <p className="font-bold mt-2">Compra segura</p>
-                <p className="text-sm opacity-70">Pago simulado: en esta demo no se realiza ningún cargo real.</p>
+                <p className="text-sm opacity-70">
+                  {stripeConfigured
+                    ? "Pago con Stripe en modo prueba: sin cargos reales."
+                    : "Pago simulado: en esta demo no se realiza ningún cargo real."}
+                </p>
               </div>
               <div className="rounded-2xl p-5" style={{ backgroundColor: paleta.superficie }}>
                 <p className="text-2xl">🤖</p>
@@ -293,6 +391,8 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
             subtotal={subtotal}
             envio={envio}
             total={total}
+            stripeConfigured={stripeConfigured}
+            onStripePay={payWithStripe}
             onBack={() => go("carrito")}
             onConfirm={(o) => { setOrder(o); setCart([]); setView("confirmacion"); window.scrollTo({ top: 0 }); }}
           />
@@ -315,9 +415,13 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
                   </div>
                 ))}
                 <div className="flex justify-between text-sm pt-2 border-t"><span>Envío a {order.ciudad}, {order.estado}</span><span>{order.envio === 0 ? "Gratis" : mxn(order.envio)}</span></div>
-                <div className="flex justify-between font-bold text-lg pt-1"><span>Total pagado (simulado)</span><span>{mxn(order.total)}</span></div>
+                <div className="flex justify-between font-bold text-lg pt-1"><span>{paidWithStripe ? "Total pagado" : "Total pagado (simulado)"}</span><span>{mxn(order.total)}</span></div>
               </div>
-              <p className="text-xs opacity-60 mt-4">Pago simulado: en esta demo no se realizó ningún cargo real.</p>
+              <p className="text-xs opacity-60 mt-4">
+                {paidWithStripe
+                  ? "Pagado con Stripe en modo prueba: sin cargos reales."
+                  : "Pago simulado: en esta demo no se realizó ningún cargo real."}
+              </p>
               {receipt === "sending" && (
                 <p className="text-xs opacity-70 mt-2">✉️ Enviando comprobante a {order.email}…</p>
               )}
@@ -341,7 +445,7 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
       </main>
 
       <footer className="border-t py-4 text-center text-xs opacity-60" style={{ borderColor: paleta.acento + "55" }}>
-        {diseno.nombreTienda} · Tienda creada con agentes en el Deskathon 2026 · Precios en MXN · Demo sin pagos reales
+        {diseno.nombreTienda} · Tienda creada con agentes en el Deskathon 2026 · Precios en MXN · {stripeConfigured ? "Pagos de prueba con Stripe · Sin cargos reales" : "Demo sin pagos reales"}
       </footer>
     </div>
   );
@@ -398,6 +502,8 @@ function CheckoutForm({
   subtotal,
   envio,
   total,
+  stripeConfigured,
+  onStripePay,
   onBack,
   onConfirm,
 }: {
@@ -406,6 +512,8 @@ function CheckoutForm({
   subtotal: number;
   envio: number;
   total: number;
+  stripeConfigured: boolean;
+  onStripePay: (o: Order) => void;
   onBack: () => void;
   onConfirm: (o: Order) => void;
 }) {
@@ -428,14 +536,16 @@ function CheckoutForm({
     if (form.ciudad.trim().length < 2) errs.push("Escribe tu ciudad.");
     if (form.estado.trim().length < 2) errs.push("Escribe tu estado.");
     if (!/^\d{5}$/.test(form.cp)) errs.push("El código postal debe tener 5 dígitos.");
-    if (form.tarjetaNombre.trim().length < 3) errs.push("Escribe el nombre en la tarjeta.");
-    if (!/^\d{16}$/.test(form.tarjetaNumero.replace(/\s/g, ""))) errs.push("El número de tarjeta debe tener 16 dígitos.");
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(form.expiracion)) errs.push("La expiración debe ser MM/AA.");
-    if (!/^\d{3}$/.test(form.cvc)) errs.push("El CVC debe tener 3 dígitos.");
+    if (!stripeConfigured) {
+      if (form.tarjetaNombre.trim().length < 3) errs.push("Escribe el nombre en la tarjeta.");
+      if (!/^\d{16}$/.test(form.tarjetaNumero.replace(/\s/g, ""))) errs.push("El número de tarjeta debe tener 16 dígitos.");
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(form.expiracion)) errs.push("La expiración debe ser MM/AA.");
+      if (!/^\d{3}$/.test(form.cvc)) errs.push("El CVC debe tener 3 dígitos.");
+    }
     setErrores(errs);
     if (errs.length > 0) return;
     const numero = `TM-${Math.floor(100000 + Math.random() * 900000)}`;
-    onConfirm({
+    const order: Order = {
       numero,
       fecha: new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }),
       nombre: form.nombre.trim(),
@@ -448,7 +558,10 @@ function CheckoutForm({
       subtotal,
       envio,
       total,
-    });
+    };
+    // Con Stripe se paga en la página segura de Stripe; sin él, pago simulado.
+    if (stripeConfigured) onStripePay(order);
+    else onConfirm(order);
   }
 
   const inputCls = "w-full px-3 py-2.5 rounded-xl border bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2";
@@ -458,7 +571,11 @@ function CheckoutForm({
     <section>
       <button onClick={onBack} className="text-sm font-semibold underline underline-offset-2">← Volver al carrito</button>
       <h1 className="text-3xl font-bold mt-2">Checkout</h1>
-      <p className="opacity-70 mt-1">Pago simulado — no se realiza ningún cargo real.</p>
+      <p className="opacity-70 mt-1">
+        {stripeConfigured
+          ? "Pago con Stripe en modo prueba — sin cargos reales."
+          : "Pago simulado — no se realiza ningún cargo real."}
+      </p>
 
       {cart.length === 0 ? (
         <div className="rounded-2xl p-8 mt-6 text-center" style={{ backgroundColor: paleta.superficie }}>
@@ -515,8 +632,19 @@ function CheckoutForm({
               </div>
             </div>
             <div className="rounded-2xl p-5" style={{ backgroundColor: paleta.superficie }}>
-              <h2 className="font-bold text-lg mb-1">3 · Pago (simulado)</h2>
-              <p className="text-xs opacity-70 mb-4">Demo: usa cualquier número de 16 dígitos, por ejemplo 4242 4242 4242 4242. No se cobra nada.</p>
+              {stripeConfigured ? (
+                <>
+                  <h2 className="font-bold text-lg mb-1">3 · Pago con Stripe (modo prueba)</h2>
+                  <p className="text-sm opacity-80">
+                    Al confirmar te llevamos a la página segura de Stripe. Usa la tarjeta de
+                    prueba <span className="font-mono font-bold">4242 4242 4242 4242</span>,
+                    cualquier fecha futura y cualquier CVC. No se cobra nada real.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="font-bold text-lg mb-1">3 · Pago (simulado)</h2>
+                  <p className="text-xs opacity-70 mb-4">Demo: usa cualquier número de 16 dígitos, por ejemplo 4242 4242 4242 4242. No se cobra nada.</p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
                   <label className={labelCls} htmlFor="co-tnom">Nombre en la tarjeta *</label>
@@ -535,6 +663,8 @@ function CheckoutForm({
                   <input id="co-cvc" className={inputCls} value={form.cvc} onChange={(e) => set("cvc", e.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="123" inputMode="numeric" autoComplete="cc-csc" />
                 </div>
               </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -549,9 +679,13 @@ function CheckoutForm({
             <div className="flex justify-between mt-1 text-sm"><span>Envío</span><span>{envio === 0 ? "Gratis" : mxn(envio)}</span></div>
             <div className="flex justify-between mt-3 pt-3 border-t font-bold text-lg"><span>Total</span><span>{mxn(total)}</span></div>
             <button type="submit" className="w-full mt-4 px-5 py-3 rounded-xl font-bold text-white" style={{ backgroundColor: paleta.marca }}>
-              Confirmar pedido · {mxn(total)}
+              {stripeConfigured ? `Pagar con Stripe · ${mxn(total)}` : `Confirmar pedido · ${mxn(total)}`}
             </button>
-            <p className="text-xs opacity-60 mt-2 text-center">Pago simulado. No se realiza ningún cargo real.</p>
+            <p className="text-xs opacity-60 mt-2 text-center">
+              {stripeConfigured
+                ? "Modo prueba de Stripe. Sin cargos reales."
+                : "Pago simulado. No se realiza ningún cargo real."}
+            </p>
           </aside>
         </form>
       )}
