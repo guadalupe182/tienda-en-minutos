@@ -32,6 +32,11 @@ npm run dev
 
 Abre [http://localhost:3000](http://localhost:3000).
 
+Comprobante por correo (opcional): copia `.env.example` a `.env.local` y pon
+tu `RESEND_API_KEY` de [Resend](https://resend.com). Sin la llave, la tienda
+funciona igual, solo no se envía el comprobante. En Vercel, la misma llave va
+en Settings → Environment Variables.
+
 Build de producción:
 
 ```bash
@@ -43,11 +48,13 @@ npm start
 
 - Next.js 16 (App Router) + React 19 + TypeScript
 - Tailwind CSS 4
-- Sin backend, sin API keys, sin pagos reales. Todo corre en el navegador.
+- Resend (opcional) para el comprobante del pedido por correo
+- Sin pagos reales: el checkout es simulado. Todo lo demás corre en el navegador.
 
 ## Estructura
 
 - `app/page.tsx` — orquestador: brief → workflow → tienda
+- `app/api/send-receipt/route.ts` — comprobante del pedido por correo con Resend
 - `components/WorkflowPanel.tsx` — los 5 agentes ejecutándose en vivo
 - `components/Storefront.tsx` — tienda: inicio, catálogo, producto, carrito, checkout, confirmación
 - `lib/agents.ts` — pipeline de agentes (funciones puras)

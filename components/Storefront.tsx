@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CartItem, Order, Product, Store } from "../lib/types";
 import { mxn } from "../lib/agents";
 
@@ -18,6 +18,8 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
   const [cantidad, setCantidad] = useState(1);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [order, setOrder] = useState<Order | null>(null);
+  const [receipt, setReceipt] = useState<"idle" | "sending" | "sent" | "error" | "disabled">("idle");
+  const receiptFor = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   // Carrito persistente en localStorage
@@ -38,6 +40,26 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
       // Sin almacenamiento disponible: el carrito solo vive en memoria.
     }
   }, [cart, loaded]);
+
+  // Comprobante por correo con Resend, una sola vez por pedido.
+  // Si Resend no está configurado (sin RESEND_API_KEY), no se muestra nada y el pedido sigue igual.
+  useEffect(() => {
+    if (!order || receiptFor.current === order.numero) return;
+    receiptFor.current = order.numero;
+    setReceipt("sending");
+    fetch("/api/send-receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...order, tienda: diseno.nombreTienda }),
+    })
+      .then((r) => r.json())
+      .then((d: { sent?: boolean; configured?: boolean }) => {
+        if (d.sent) setReceipt("sent");
+        else if (d.configured === false) setReceipt("disabled");
+        else setReceipt("error");
+      })
+      .catch(() => setReceipt("error"));
+  }, [order, diseno.nombreTienda]);
 
   const fontFamily = diseno.tipografia === "serif" ? "Georgia, 'Times New Roman', serif" : "ui-sans-serif, system-ui, sans-serif";
   const cartCount = cart.reduce((n, i) => n + i.cantidad, 0);
@@ -296,6 +318,15 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
                 <div className="flex justify-between font-bold text-lg pt-1"><span>Total pagado (simulado)</span><span>{mxn(order.total)}</span></div>
               </div>
               <p className="text-xs opacity-60 mt-4">Pago simulado: en esta demo no se realizó ningún cargo real.</p>
+              {receipt === "sending" && (
+                <p className="text-xs opacity-70 mt-2">✉️ Enviando comprobante a {order.email}…</p>
+              )}
+              {receipt === "sent" && (
+                <p className="text-xs opacity-70 mt-2">✉️ Comprobante enviado a {order.email}.</p>
+              )}
+              {receipt === "error" && (
+                <p className="text-xs opacity-70 mt-2">No se pudo enviar el comprobante por correo.</p>
+              )}
               <div className="flex flex-wrap justify-center gap-3 mt-6">
                 <button onClick={() => go("catalogo")} className="px-5 py-2.5 rounded-xl font-bold text-white" style={{ backgroundColor: paleta.marca }}>
                   Seguir comprando
