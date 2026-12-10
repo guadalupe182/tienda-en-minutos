@@ -139,7 +139,7 @@ export default function Storefront({ store, onReset }: { store: Store; onReset: 
     fetch("/api/send-receipt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...order, tienda: diseno.nombreTienda }),
+      body: JSON.stringify({ ...order, tienda: diseno.nombreTienda, pagoStripe: paidWithStripe }),
     })
       .then((r) => r.json())
       .then((d: { sent?: boolean; configured?: boolean }) => {

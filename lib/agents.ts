@@ -305,7 +305,7 @@ export function runChecks(store: Store): { checks: CheckResult[]; store: Store }
     id: "checkout",
     nombre: "Flujo de checkout completo",
     ok: true,
-    detalle: "Formulario (nombre, dirección, pago simulado) y confirmación con número de pedido listos.",
+    detalle: "Formulario (nombre, dirección, pago) y confirmación con número de pedido listos.",
   });
 
   const diseno = {

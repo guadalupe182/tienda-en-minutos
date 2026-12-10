@@ -7,7 +7,7 @@ import { mxn } from "../../../lib/agents";
 // Sin la llave, responde { sent: false, configured: false } y la tienda sigue funcionando:
 // el pedido se confirma igual, solo no se envía el correo.
 
-type ReceiptBody = Order & { tienda?: string };
+type ReceiptBody = Order & { tienda?: string; pagoStripe?: boolean };
 
 function escapeHtml(s: string): string {
   return s
@@ -76,9 +76,9 @@ export async function POST(request: Request) {
               <tr style='background-color: #f9f9f9;'><td colspan='3' style='border:1px solid #ddd; padding:8px; text-align:right;'><strong>TOTAL</strong></td><td style='border:1px solid #ddd; padding:8px; text-align:right;'><strong>${mxn(body.total)}</strong></td></tr>
             </tfoot>
           </table>
-          <p><strong>Método de pago:</strong> Pago simulado</p>
+          <p><strong>Método de pago:</strong> ${body.pagoStripe ? "Stripe (modo prueba)" : "Pago simulado"}</p>
           <p><strong>Envío a:</strong> ${escapeHtml(body.direccion)}, ${escapeHtml(body.ciudad)}, ${escapeHtml(body.estado)} ${escapeHtml(body.cp)}.</p>
-          <p style='color: #666; font-size: 12px;'>Este es un comprobante electrónico de tu compra. Pago simulado: en esta demo no se realizó ningún cargo real.</p>
+          <p style='color: #666; font-size: 12px;'>Este es un comprobante electrónico de tu compra. ${body.pagoStripe ? "Pagado con Stripe en modo prueba: sin cargos reales." : "Pago simulado: en esta demo no se realizó ningún cargo real."}</p>
         </div>
         <div style='background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 11px; color: #888;'>
           ${escapeHtml(tienda)} - Tienda creada con agentes en el Deskathon 2026
