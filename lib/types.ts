@@ -23,6 +23,7 @@ export interface Brief {
   publico: string;
   envios: string;
   lugar?: string;
+  palabrasClave: string[];
 }
 
 export interface Product {

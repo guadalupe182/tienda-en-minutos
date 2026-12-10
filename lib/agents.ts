@@ -52,6 +52,39 @@ function detectLugar(raw: string): string | undefined {
   return undefined;
 }
 
+const STOPWORDS = new Set([
+  "de", "la", "el", "los", "las", "un", "una", "unos", "unas", "y", "para",
+  "con", "en", "mi", "mis", "su", "sus", "se", "que", "es", "del", "al",
+]);
+
+/** Frase limpia del pedido genérico: sin verbos iniciales ni lugar duplicado. */
+function fraseGenerica(raw: string, lugar?: string): string {
+  let frase = raw.split(",")[0].trim();
+  frase = frase.replace(/^(quiero\s+vender|vender|venta\s+de|vendo)\s+/i, "");
+  if (lugar) frase = frase.replace(new RegExp(`\\s+de\\s+${lugar}$`, "i"), "");
+  return frase.length > 2 ? frase : "productos";
+}
+
+/** Palabras con significado del pedido (sin stopwords, verbos ni lugar). */
+function palabrasClaveGenericas(raw: string, lugar?: string): string[] {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-záéíóúñ\s]/g, " ")
+    .split(/\s+/)
+    .filter(
+      (w) =>
+        w.length > 2 &&
+        !STOPWORDS.has(w) &&
+        w !== "vender" &&
+        w !== "quiero" &&
+        w !== "venta" &&
+        w !== "vendo" &&
+        w !== "productos" &&
+        w !== "producto" &&
+        (!lugar || w !== lugar.toLowerCase()),
+    );
+}
+
 export function parseBrief(raw: string): Brief {
   const texto = raw.trim();
   const categoria = detectCategory(texto);
@@ -73,9 +106,12 @@ export function parseBrief(raw: string): Brief {
     ropa: "ropa",
     skincare: "skincare",
     papeleria: "papelería",
-    generico: texto.split(/\s+/).slice(0, 3).join(" ") || "productos",
+    generico: fraseGenerica(texto, lugar),
   };
-  const negocio = negocioBase[categoria] + (lugar ? ` de ${lugar}` : "");
+  const negocio =
+    categoria === "generico"
+      ? negocioBase.generico
+      : negocioBase[categoria] + (lugar ? ` de ${lugar}` : "");
 
   return {
     raw: texto,
@@ -85,6 +121,7 @@ export function parseBrief(raw: string): Brief {
     publico: "Público general en México",
     envios,
     lugar,
+    palabrasClave: categoria === "generico" ? palabrasClaveGenericas(texto, lugar) : [],
   };
 }
 
@@ -141,9 +178,10 @@ function nombreTienda(brief: Brief): string {
     case "papeleria":
       return lugar ? `Papel & Tinta ${lugar}` : "Papel & Tinta";
     default: {
-      const palabras = brief.negocio.split(/\s+/).filter(Boolean);
-      const cap = palabras.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
-      return cap.length > 2 ? `${cap} MX` : "Mi Tienda MX";
+      const claves = brief.palabrasClave.slice(0, 2);
+      if (claves.length === 0) return "Mi Tienda MX";
+      const cap = claves.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ");
+      return `${cap} MX`;
     }
   }
 }

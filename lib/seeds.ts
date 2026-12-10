@@ -59,8 +59,19 @@ export function buildGenericCatalog(negocio: string, numProductos: number): Prod
     { nombre: `${cap} Familiar`, descripcion: `Presentación grande de ${base}, pensada para compartir.`, precio: 399, stock: 18, etiquetas: ["familiar"], emoji: "👨‍👩‍👧" },
     { nombre: `${cap} Mini`, descripcion: `Versión compacta de ${base}, ideal para probar o regalar.`, precio: 99, stock: 50, etiquetas: ["mini"], emoji: "🎀" },
   ];
-  return plantillas.slice(0, Math.max(1, Math.min(numProductos, plantillas.length))).map((p, i) => ({
-    ...p,
-    sku: `GEN-${String(i + 1).padStart(3, "0")}`,
-  }));
+  // Si piden más productos que plantillas, se ciclan con variantes numeradas.
+  const cantidad = Math.max(1, Math.min(numProductos, 12));
+  const resultado: Product[] = [];
+  for (let i = 0; i < cantidad; i++) {
+    const baseTpl = plantillas[i % plantillas.length];
+    const vuelta = Math.floor(i / plantillas.length);
+    const sufijo = vuelta === 0 ? "" : vuelta === 1 ? " II" : ` (${vuelta + 1})`;
+    resultado.push({
+      ...baseTpl,
+      nombre: `${baseTpl.nombre}${sufijo}`,
+      precio: baseTpl.precio + vuelta * 50,
+      sku: `GEN-${String(i + 1).padStart(3, "0")}`,
+    });
+  }
+  return resultado;
 }
