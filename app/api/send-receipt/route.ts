@@ -9,6 +9,20 @@ import { mxn } from "../../../lib/agents";
 
 type ReceiptBody = Order & { tienda?: string; pagoStripe?: boolean };
 
+// CORS para el panel de Deska: el panel corre en un iframe con origen opaco
+// (Origin: null), así que el comprobante solo llega si la respuesta permite
+// cualquier origen. Todas las respuestas llevan CORS para que el panel pueda
+// leer el resultado sin romper el flujo.
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+export async function OPTIONS() {
+  return new Response(null, { status: 204, headers: corsHeaders });
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -20,17 +34,17 @@ function escapeHtml(s: string): string {
 export async function POST(request: Request) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    return Response.json({ sent: false, configured: false });
+    return Response.json({ sent: false, configured: false }, { headers: corsHeaders });
   }
 
   let body: ReceiptBody;
   try {
     body = (await request.json()) as ReceiptBody;
   } catch {
-    return Response.json({ sent: false, error: "JSON inválido" }, { status: 400 });
+    return Response.json({ sent: false, error: "JSON inválido" }, { status: 400, headers: corsHeaders });
   }
   if (!body?.email || !body?.numero || !Array.isArray(body.items)) {
-    return Response.json({ sent: false, error: "Faltan datos del pedido" }, { status: 400 });
+    return Response.json({ sent: false, error: "Faltan datos del pedido" }, { status: 400, headers: corsHeaders });
   }
 
   const tienda = body.tienda || "Tienda en minutos";
@@ -96,10 +110,10 @@ export async function POST(request: Request) {
       html,
     });
     if (error) {
-      return Response.json({ sent: false, error: error.message }, { status: 502 });
+      return Response.json({ sent: false, error: error.message }, { status: 502, headers: corsHeaders });
     }
-    return Response.json({ sent: true, id: data?.id });
+    return Response.json({ sent: true, id: data?.id }, { headers: corsHeaders });
   } catch {
-    return Response.json({ sent: false, error: "No se pudo enviar el correo" }, { status: 502 });
+    return Response.json({ sent: false, error: "No se pudo enviar el correo" }, { status: 502, headers: corsHeaders });
   }
 }
