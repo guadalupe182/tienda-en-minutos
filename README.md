@@ -73,7 +73,19 @@ npm start
 - `lib/seeds.ts` — catálogos semilla
 - `lib/types.ts` — tipos
 
+## Panel de Deska (community panel, +10 pts extra)
+
+La carpeta `panel-tienda-en-minutos/` es la exportación estática de la app
+como Community Panel de Deska (validada con la herramienta oficial:
+`checkPanelFolder` ok, sin errores ni warnings). Dentro de Deska corre el
+flujo completo — brief, 5 agentes, tienda, carrito y checkout — con pago
+siempre simulado (el sandbox no permite salir a Stripe) y el comprobante por
+correo vía la API de la app en Vercel (con CORS habilitado). Para enviarlo a
+revisión hay que cargarlo en la app de escritorio de Deska: Marketplace →
+Yours → My panels → Create a panel → Load a folder → `panel-tienda-en-minutos/`
+→ Submit for review. La app web (app.deska.dev) no puede cargarlo ni enviarlo.
+
 ## Pendiente
 
-- Video de hasta 2 minutos + descripción (entrega del Deskathon).
-- Panel de Deska como community panel (+10 pts extra).
+- Video de hasta 2 minutos + descripción (entrega del Deskathon). — Hecho: video publicado y entrega registrada 10 dic 17:33.
+- Panel de Deska como community panel (+10 pts extra). — Carpeta lista en `panel-tienda-en-minutos/`; pendiente enviar a revisión desde la app de escritorio y, si se aprueba antes del sáb 12 dic 12:00, anotarlo en la entrega.

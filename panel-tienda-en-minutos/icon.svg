@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tienda en minutos">
+  <rect width="64" height="64" rx="14" fill="#4f46e5"/>
+  <!-- Toldo de la tienda -->
+  <path d="M12 27h40l-3.5-9.5h-33L12 27z" fill="#ffffff"/>
+  <path d="M19.5 17.5h5l-2 9.5h-5l2-9.5z" fill="#f59e0b"/>
+  <path d="M29.5 17.5h5l-1 9.5h-5l1-9.5z" fill="#f59e0b"/>
+  <path d="M39.5 17.5h5l-2 9.5h-5l2-9.5z" fill="#f59e0b"/>
+  <!-- Cuerpo de la tienda -->
+  <rect x="15" y="27" width="34" height="22" rx="2" fill="#ffffff"/>
+  <!-- Puerta -->
+  <rect x="28" y="34" width="8" height="15" rx="1" fill="#4f46e5"/>
+  <circle cx="34" cy="42" r="1" fill="#ffffff"/>
+  <!-- Ventanas -->
+  <rect x="18.5" y="32" width="7" height="7" rx="1" fill="#c7d2fe"/>
+  <rect x="38.5" y="32" width="7" height="7" rx="1" fill="#c7d2fe"/>
+  <!-- Base -->
+  <rect x="12" y="49" width="40" height="3" rx="1.5" fill="#ffffff" opacity="0.85"/>
+</svg>
